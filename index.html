@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https://validator.nymtech.net; style-src 'self'; img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fogline: BNB Chain through the Nym mixnet</title>
+<meta name="description" content="Check balances and send transactions on BNB Chain without showing the node your IP address.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+<script src="src/guard.js"></script>
+<script type="module" src="src/ui.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">Fogline</a>
+    <p id="status" class="status" data-state="off" role="status">Not connected</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>Use BNB Chain without showing it your IP address</h1>
+    <p>A wallet normally tells its node which accounts you look at and where you are. Fogline sends every request through the Nym mixnet, so the node sees an exit server instead of you.</p>
+    <ol id="route" class="route" data-state="off" aria-label="Path of each request">
+      <li>You</li><li>Entry gateway</li><li>Mix</li><li>Mix</li><li>Mix</li><li>Exit</li><li>BNB Chain node</li>
+    </ol>
+    <button id="connect" class="primary">Connect to the mixnet</button>
+    <p id="connect-note" class="note">Takes about 10 seconds. The first visit also loads an 18 MB file.</p>
+  </section>
+
+  <div class="columns">
+    <div>
+      <section>
+        <div class="heading">
+          <h2>Balances</h2>
+          <label class="inline">Network <select id="network"></select></label>
+        </div>
+        <form id="lookup" class="row">
+          <label class="grow">Address or .bnb name <input id="account" autocomplete="off" spellcheck="false" placeholder="0x… or name.bnb" required></label>
+          <button>Show balances</button>
+        </form>
+        <p id="lookup-message" class="message" role="status"></p>
+        <div id="portfolio" hidden>
+          <p id="portfolio-account" class="mono"></p>
+          <table><thead><tr><th>Asset</th><th class="number">Balance</th><th class="number">Value</th></tr></thead><tbody id="assets"></tbody></table>
+          <p id="portfolio-note" class="note"></p>
+        </div>
+      </section>
+
+      <section>
+        <h2>Send test BNB</h2>
+        <div id="wallet-mainnet"><p class="note">Fogline only creates keys for test networks. Choose a testnet above to try sending, or broadcast a transaction you signed elsewhere.</p></div>
+        <div id="wallet-test" hidden>
+          <div id="wallet-none">
+            <p class="note">Create a throwaway key. It stays in this tab and is deleted when you close it.</p>
+            <button id="wallet-create">Create test key</button>
+          </div>
+          <div id="wallet-ready" hidden>
+            <p>Test address <span id="wallet-address" class="mono"></span></p>
+            <p class="row"><button id="wallet-copy" class="quiet">Copy address</button><button id="wallet-copy-key" class="quiet">Copy private key</button><button id="wallet-balance" class="quiet">Show balance</button></p>
+            <p class="note">Get test BNB from the BNB Chain faucet first. Visiting the faucet in a normal tab shows it your IP address together with this address.</p>
+            <form id="send">
+              <label>To <input id="send-to" autocomplete="off" spellcheck="false" placeholder="0x… or name.bnb" required></label>
+              <div class="row"><label class="grow">Amount in tBNB <input id="send-amount" inputmode="decimal" autocomplete="off" value="0.0001" required></label><button>Send</button></div>
+            </form>
+          </div>
+          <p id="send-message" class="message" role="status"></p>
+        </div>
+      </section>
+
+      <section>
+        <h2>Broadcast a signed transaction</h2>
+        <p class="note">Sign in your own wallet or offline, then send the result from here. Works on every network listed above.</p>
+        <form id="broadcast">
+          <label>Signed transaction <textarea id="raw" rows="3" spellcheck="false" placeholder="0x…" required></textarea></label>
+          <dl id="decoded" hidden></dl>
+          <button id="broadcast-button">Check transaction</button>
+        </form>
+        <p id="broadcast-message" class="message" role="status"></p>
+      </section>
+    </div>
+
+    <section class="log">
+      <h2>Requests</h2>
+      <p class="note">Every request this page sends to the outside, as it happens. Green went through the mixnet, grey went direct on purpose.</p>
+      <p id="leaks" class="leaks">No unplanned direct requests</p>
+      <ol id="requests"></ol>
+    </section>
+  </div>
+
+  <section>
+    <h2>Routing Report</h2>
+    <p>Measures what really happens: which address an outside service sees, whether anything can get around the mixnet, and how much time the mixnet adds.</p>
+    <form id="report-form">
+      <label class="check"><input id="compare" type="checkbox"> Compare with a direct connection. An echo service and two BNB Chain nodes will see your real IP address. No account of yours is sent.</label>
+      <button>Run report</button>
+    </form>
+    <p id="report-message" class="message" role="status"></p>
+    <div id="report" hidden>
+      <ul id="verdicts" class="verdicts"></ul>
+      <div class="scroll"><table><thead><tr><th>Request</th><th class="number">Mixnet</th><th class="number">Direct</th></tr></thead><tbody id="latency"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>Attempt to get around the mixnet</th><th>Stopped by</th><th>Result</th></tr></thead><tbody id="attempts"></tbody></table></div>
+      <p class="row"><button id="copy-report" class="quiet">Copy as Markdown</button><button id="save-report" class="quiet">Download JSON</button></p>
+      <p class="note">The report leaves out your real IP address, so you can share it.</p>
+    </div>
+  </section>
+
+  <section class="limits">
+    <h2>What this doesn't hide</h2>
+    <ul>
+      <li>Transactions and balances are public on BNB Chain. Fogline hides where a request came from, not what is on the chain.</li>
+      <li>The node can see that requests sent close together ask about the same accounts.</li>
+      <li>Your internet provider can see that you use Nym.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
