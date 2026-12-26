@@ -2,7 +2,9 @@
 
 Use BNB Chain without showing the node your IP address.
 
-**App:** https://mrbuho-o.github.io/fogline/ · **Measured run:** [ROUTING-REPORT.md](ROUTING-REPORT.md)
+**App:** https://mrbuho-o.github.io/fogline/ · **Video, 90 seconds:** [pitch.mp4](https://mrbuho-o.github.io/fogline/docs/pitch.mp4) · **Measured run:** [ROUTING-REPORT.md](ROUTING-REPORT.md)
+
+![Fogline showing the balances of a public exchange address, with every request listed beside them](docs/app.png)
 
 A wallet asks a node for balances and hands it transactions to send. That node learns your IP address and which accounts you care about. Fogline is a small wallet page that sends all of this through the [Nym mixnet](https://nym.com/), blocks anything that tries to go around it, and measures whether that worked.
 
