@@ -2,7 +2,7 @@
 // `record` keeps the log, which also lists the few requests that go direct on purpose.
 
 const MAX_IN_FLIGHT = 4;
-const REQUEST_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 const SETUP_TIMEOUT_MS = 45_000;
 const PROBE_TIMEOUT_MS = 20_000;
 export const ATTEMPTS = 4;

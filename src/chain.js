@@ -1,6 +1,6 @@
 // BNB Chain reads and writes. Knows nothing about the page, and has no network access of its own.
 import {
-  AbiCoder, Contract, FetchRequest, Interface, JsonRpcProvider, Transaction,
+  Contract, FetchRequest, JsonRpcProvider, Transaction,
   ZeroAddress, formatUnits, getAddress, isAddress, namehash, parseUnits,
 } from '../vendor/ethers.min.js';
 import { getUrl } from './tunnel.js';
@@ -31,16 +31,6 @@ export const NETWORKS = {
   5611: { id: 5611, name: 'opBNB Testnet', coin: 'tBNB', test: true, rpc: ['https://opbnb-testnet-rpc.bnbchain.org'], tokens: [] },
 };
 
-const MULTICALL = '0xcA11bde05977b3631167028862bE2a173976CA11';
-const multicall = new Interface([
-  'function aggregate3((address target, bool allowFailure, bytes callData)[] calls) view returns ((bool success, bytes returnData)[])',
-  'function getEthBalance(address account) view returns (uint256)',
-  'function getBlockNumber() view returns (uint256)',
-]);
-const erc20 = new Interface(['function balanceOf(address account) view returns (uint256)']);
-const pair = new Interface(['function getReserves() view returns (uint112 usdt, uint112 wbnb, uint32 updated)']);
-const uint = (data) => AbiCoder.defaultAbiCoder().decode(['uint256'], data)[0];
-
 const providers = new Map();
 const preferred = new Map();
 
@@ -49,7 +39,7 @@ function provider(network, index) {
   if (!providers.has(url)) {
     const request = new FetchRequest(url);
     request.getUrlFunc = getUrl;
-    request.timeout = 60_000;
+    request.timeout = 30_000;
     providers.set(url, new JsonRpcProvider(request, network.id, { staticNetwork: true }));
   }
   return providers.get(url);
@@ -72,29 +62,59 @@ async function ask(network, run) {
   }
 }
 
-// Everything the account view needs, as one eth_call. One trip through the mixnet, not nine.
+// Everything the account view needs, in one eth_call that creates no contract and changes nothing.
+//
+// Size matters here: a request is cut into mixnet packets of about 2 KB, and every extra packet adds
+// delay and a chance of loss. The usual Multicall3 call takes 4.6 KB for seven tokens. This sends a
+// small program instead, which the node runs and throws away, and which fits in one packet.
+//
+// The answer is a list of 32-byte words: a bit for each call that worked, the block number, the coin
+// balance, one balance per token, then the two reserves of the price pair.
+const OUT = 0x40;
+const hex = (value, bytes) => BigInt(value).toString(16).padStart(bytes * 2, '0');
+const push1 = (value) => `60${hex(value, 1)}`;
+const push2 = (value) => `61${hex(value, 2)}`;
+const push20 = (address) => `73${hex(address, 20)}`;
+const selector = (id) => `63${id}${push1(0xe0)}1b${push1(0)}52`; // PUSH4 id, SHL 224, MSTORE at 0
+const storeAt = (word) => `${push2(OUT + word * 32)}52`; // MSTORE
+
+// STATICCALL, then add one bit to the running result: did it succeed and return at least a word?
+const staticCall = (target, inputSize, word, outputSize) => [
+  push1(outputSize), push2(OUT + word * 32), push1(inputSize), push1(0), push20(target), '5a', 'fa',
+  '3d', push1(0x1f), '10', '16', // RETURNDATASIZE > 31 AND success
+  '90', push1(1), '1b', '17', // bits = bits << 1 | this one
+].join('');
+
 export function portfolioCall(network, account) {
-  const calls = [
-    { target: MULTICALL, allowFailure: false, callData: multicall.encodeFunctionData('getBlockNumber') },
-    { target: MULTICALL, allowFailure: false, callData: multicall.encodeFunctionData('getEthBalance', [account]) },
-    ...network.tokens.map(({ address }) => ({ target: address, allowFailure: true, callData: erc20.encodeFunctionData('balanceOf', [account]) })),
-  ];
-  if (network.pricePair) calls.push({ target: network.pricePair, allowFailure: true, callData: pair.encodeFunctionData('getReserves') });
-  return { to: MULTICALL, data: multicall.encodeFunctionData('aggregate3', [calls]) };
+  const words = 3 + network.tokens.length + (network.pricePair ? 2 : 0);
+  return {
+    data: ['0x',
+      push1(0), // the bits so far
+      selector('70a08231'), push20(account), push1(4), '52', // memory now holds balanceOf(account)
+      '43', storeAt(1), // NUMBER
+      push1(4), '51', '31', storeAt(2), // BALANCE of the account
+      ...network.tokens.map(({ address }, index) => staticCall(address, 0x24, 3 + index, 0x20)),
+      ...(network.pricePair ? [selector('0902f1ac'), staticCall(network.pricePair, 4, 3 + network.tokens.length, 0x40)] : []), // getReserves()
+      storeAt(0),
+      push2(words * 32), push1(OUT), 'f3', // RETURN
+    ].join(''),
+  };
 }
 
 export function readPortfolio(network, data) {
-  const [rows] = multicall.decodeFunctionResult('aggregate3', data);
-  const tokens = network.tokens.map((entry, index) => {
-    const row = rows[index + 2];
-    return { ...entry, amount: row.success && row.returnData.length === 66 ? uint(row.returnData) : null };
-  });
+  const words = data.slice(2).match(/.{64}/g)?.map((word) => BigInt(`0x${word}`)) ?? [];
+  const count = network.tokens.length;
+  if (words.length !== 3 + count + (network.pricePair ? 2 : 0)) throw new Error('The node sent an incomplete answer.');
+  const [bits, block, coin, ...rest] = words;
+  const calls = count + (network.pricePair ? 1 : 0);
+  const worked = (index) => ((bits >> BigInt(calls - 1 - index)) & 1n) === 1n;
+  const tokens = network.tokens.map((entry, index) => ({ ...entry, amount: worked(index) ? rest[index] : null }));
   let price = null;
-  if (network.pricePair && rows.at(-1).success) {
-    const { usdt, wbnb } = pair.decodeFunctionResult('getReserves', rows.at(-1).returnData);
+  if (network.pricePair && worked(count)) {
+    const [usdt, wbnb] = rest.slice(count);
     if (wbnb > 0n) price = Number(formatUnits((usdt * 10n ** 18n) / wbnb, 18));
   }
-  return { block: Number(uint(rows[0].returnData)), coin: uint(rows[1].returnData), tokens, price };
+  return { block: Number(block), coin, tokens, price };
 }
 
 export async function portfolio(network, account) {

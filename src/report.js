@@ -214,6 +214,6 @@ Limits: the page itself can't open a \`wss:\` connection. The mixnet client, in 
 
 ${table(['Flow', 'Mixnet', 'Direct', 'Runs answered'], latency.map((row) => [row.name, ms(row.mixnetMs), ms(row.directMs), `${row.runs} of ${RUNS}`]))}
 
-- Result: **${results.latency}**
+${latency.flatMap((row) => row.errors.map((error) => `- ${row.name}: one run failed (${error})\n`)).join('')}- Result: **${results.latency}**
 `;
 }

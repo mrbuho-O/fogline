@@ -1,5 +1,5 @@
 // Tests that need no network. Open test/ from any static server.
-import { AbiCoder, Interface, Wallet, parseEther } from '../vendor/ethers.min.js';
+import { Wallet, parseEther } from '../vendor/ethers.min.js';
 import { NETWORKS, inspect, portfolioCall, readPortfolio, resolve, sendCoin } from '../src/chain.js';
 import { judge, latencyFlows, median, summarise, toMarkdown } from '../src/report.js';
 import { describe, requests, status } from '../src/tunnel.js';
@@ -37,19 +37,18 @@ test('guard refuses look-alike hosts and plain http', async () => {
 test('guard refuses a Request object as well as a string', () => rejects(() => fetch(new Request('https://example.com/')), /blocked/));
 test('guard lets the page read its own files', async () => same((await fetch('../icon.svg')).ok, true));
 
-test('portfolio reads block, coin, tokens and price from one call', () => {
-  const network = NETWORKS[56];
-  const call = portfolioCall(network, to);
-  const abi = new Interface(['function aggregate3((address target, bool allowFailure, bytes callData)[] calls) view returns ((bool success, bytes returnData)[])']);
-  const [calls] = abi.decodeFunctionData('aggregate3', call.data);
-  same(calls.length, 3 + network.tokens.length);
-  const word = (value) => AbiCoder.defaultAbiCoder().encode(['uint256'], [value]);
-  const rows = [[true, word(42)], [true, word(parseEther('1.5'))], ...network.tokens.map((_, index) => (index === 1 ? [false, '0x'] : [true, word(index)])),
-    [true, AbiCoder.defaultAbiCoder().encode(['uint112', 'uint112', 'uint32'], [parseEther('1200'), parseEther('2'), 0])]];
-  const read = readPortfolio(network, abi.encodeFunctionResult('aggregate3', [rows]));
+test('the balance request fits in one mixnet packet', () => {
+  const request = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [portfolioCall(NETWORKS[56], to), 'latest'] });
+  same(request.length < 1200, true);
+});
+test('portfolio reads block, coin, tokens and price from one answer', () => {
+  const words = [0b10111111n, 42n, parseEther('1.5'), 0n, 99n, 2n, 3n, 4n, 5n, 6n, parseEther('1200'), parseEther('2')];
+  const answer = `0x${words.map((word) => word.toString(16).padStart(64, '0')).join('')}`;
+  const read = readPortfolio(NETWORKS[56], answer);
   same([read.block, read.coin, read.price], [42, parseEther('1.5'), 600]);
   same(read.tokens.map(({ amount }) => amount), [0n, null, 2n, 3n, 4n, 5n, 6n]);
 });
+test('a short answer is an error, not a zero balance', () => rejects(async () => readPortfolio(NETWORKS[56], '0x'), /incomplete/));
 test('addresses are checked before anything is sent', async () => {
   same(await resolve(` ${to.toLowerCase()} `), { address: to, name: null });
   await rejects(() => resolve('0x000000000000000000000000000000000000DEaD'), /typo/);

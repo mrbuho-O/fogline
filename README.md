@@ -57,7 +57,11 @@ The comparison runs in a [separate frame](baseline.html) with its own policy. Th
 
 ## BNB Chain parts used
 
-BNB Smart Chain and opBNB nodes, Multicall3 (all balances, block and price in one call, because each trip through the mixnet takes about a second), BEP-20 tokens, the PancakeSwap USDT/WBNB pool for the BNB price, and Space ID for `.bnb` names, read on chain.
+BNB Smart Chain and opBNB nodes, BEP-20 tokens, the PancakeSwap USDT/WBNB pool for the BNB price, and Space ID for `.bnb` names, read on chain.
+
+### One packet for all balances
+
+The mixnet cuts a request into packets of about 2 KB, and each extra packet adds delay. A Multicall3 request for seven tokens is 4.6 KB. In our tests it took about 3 seconds, against 0.8 for a small request, and sometimes never finished. Fogline sends `eth_call` a small read-only program instead ([src/chain.js](src/chain.js)). The node runs it and returns the block, all balances and the price. The request is about 1 KB and nothing is deployed.
 
 ## Run it
 
@@ -67,7 +71,7 @@ Serve the folder with any static server:
 python -m http.server 8000
 ```
 
-Open http://localhost:8000. The 16 offline tests are at http://localhost:8000/test/.
+Open http://localhost:8000. The 18 offline tests are at http://localhost:8000/test/.
 
 If you change the import map in `client.html`, update its hash in the policy above it. The browser console shows the right value.
 
