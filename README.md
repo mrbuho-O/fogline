@@ -40,7 +40,7 @@ TLS runs from the browser to the node, so the exit can't read the request. The g
 
 1. **Content Security Policy.** The page may only contact its own origin and the Nym node list. The mixnet client runs in [its own frame](client.html), the only place where `wss:` is allowed.
 2. **Leak guard** ([src/guard.js](src/guard.js)). Loads first in the page and in the client's frame, and refuses direct connections from every network API, including WebRTC, which the policy doesn't cover.
-3. **No fallback.** If the mixnet can't be reached, requests fail. Fogline tests each new path with a real request before using it. If a gateway or exit is dead, it starts again with a new path and a new Nym identity, up to four times.
+3. **No fallback.** If the mixnet can't be reached, requests fail. Fogline tests each new path with a real request before using it. If a gateway or exit is dead, it starts again with a new path and a new Nym identity, up to five times.
 4. **Test on every report.** Fogline tries to reach a BNB Chain node directly in nine ways, including two with the guard out of the way. The report fails if any attempt gets through, or if anything was blocked unexpectedly during the session.
 
 The comparison runs in a [separate frame](baseline.html) with its own policy. The frame gets fixed sample requests, never your account or key, and is removed afterwards.

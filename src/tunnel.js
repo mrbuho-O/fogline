@@ -3,9 +3,9 @@
 
 const MAX_IN_FLIGHT = 4;
 const REQUEST_TIMEOUT_MS = 30_000;
-const SETUP_TIMEOUT_MS = 45_000;
+const SETUP_TIMEOUT_MS = 15_000; // a working gateway needs 4 to 10 seconds
 const PROBE_TIMEOUT_MS = 20_000;
-export const ATTEMPTS = 4;
+export const ATTEMPTS = 5;
 // The client's own defaults. Set here so the report can name them. Both are asked through the mixnet.
 export const DNS_SERVERS = ['https://9.9.9.9/dns-query', 'https://1.1.1.1/dns-query'];
 
