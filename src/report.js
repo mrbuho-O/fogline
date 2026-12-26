@@ -75,7 +75,7 @@ async function openBaseline() {
 // Is this address one that Nym itself lists for an exit node?
 async function findExit(ip) {
   const url = `https://${window.foglineGuard.topologyHost}/api/v1/nym-nodes/described`;
-  const response = await record('exit check', url, () => fetch(url), 'clearnet');
+  const response = await record('exit check', url, () => fetch(url, { signal: AbortSignal.timeout(20_000) }), 'clearnet');
   if (!response.ok) throw new Error(`The node list returned HTTP ${response.status}.`);
   const { data } = await response.json();
   const exits = data.filter(({ description }) => description.declared_role.exit_ipr);

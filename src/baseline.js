@@ -5,7 +5,7 @@ window.addEventListener('message', async ({ origin, source, data }) => {
   const { id, url, init } = data;
   const started = performance.now();
   try {
-    const response = await fetch(url, { ...init, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const response = await fetch(url, { ...init, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20_000) });
     const text = await response.text();
     source.postMessage({ id, text, ms: performance.now() - started }, origin);
   } catch (error) {

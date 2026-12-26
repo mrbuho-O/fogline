@@ -2,9 +2,11 @@
 // `record` keeps the log, which also lists the few requests that go direct on purpose.
 
 const MAX_IN_FLIGHT = 4;
-const REQUEST_TIMEOUT_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 20_000;
+const LOAD_TIMEOUT_MS = 120_000; // 18 MB on a slow connection
 const SETUP_TIMEOUT_MS = 15_000; // a working gateway needs 4 to 10 seconds
 const PROBE_TIMEOUT_MS = 20_000;
+const STATE_TIMEOUT_MS = 3_000;
 export const ATTEMPTS = 5;
 // The client's own defaults. Set here so the report can name them. Both are asked through the mixnet.
 export const DNS_SERVERS = ['https://9.9.9.9/dns-query', 'https://1.1.1.1/dns-query'];
@@ -18,7 +20,8 @@ export const wire = new EventTarget();
 export const requests = [];
 export const status = { state: 'off', attempt: 0, setupMs: null, error: null };
 
-let tunnel = null; // a promise for { frame, mixnet, identity }
+let tunnel = null; // a promise for { frame, identity, mixnet, gone }
+let failures = 0; // in a row
 let nextId = 1;
 let inFlight = 0;
 const waiting = [];
@@ -34,7 +37,8 @@ function within(ms, work, message) {
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
-function discard({ frame, identity }) {
+function discard({ frame, identity, leave }) {
+  leave(new Error('This path was replaced.')); // requests still waiting on it would never finish
   frame.remove(); // ends the client's worker and closes its connections
   indexedDB.deleteDatabase(`wasm-client-storage-${identity}`);
 }
@@ -47,10 +51,12 @@ async function open() {
   frame.hidden = true;
   frame.src = 'client.html';
   const candidate = { frame, identity };
+  candidate.gone = new Promise((_, reject) => { candidate.leave = reject; });
+  candidate.gone.catch(() => {}); // nobody may be waiting
   try {
     const loaded = new Promise((done) => frame.addEventListener('load', done, { once: true }));
     document.body.append(frame);
-    await loaded;
+    await within(LOAD_TIMEOUT_MS, loaded, 'The mixnet client did not load in time.');
     candidate.mixnet = frame.contentWindow.mixnet;
     if (!candidate.mixnet) throw new Error('The mixnet client did not load.');
     const setup = candidate.mixnet.setup({ forceTls: true, clientId: identity, dohEndpoints: DNS_SERVERS });
@@ -90,25 +96,43 @@ export function connect() {
   return tunnel;
 }
 
+// Says so if the client reports a failure, or if its worker no longer answers at all.
 async function isDead({ mixnet }) {
-  const { state } = await mixnet.state();
-  return state === 'failed' || state === 'shutdown';
+  try {
+    const { state } = await within(STATE_TIMEOUT_MS, mixnet.state(), 'The mixnet client stopped answering.');
+    return state === 'failed' || state === 'shutdown';
+  } catch {
+    return true;
+  }
 }
 
-// Runs a request, and once more on a new tunnel if the old one died under it. Repeating is safe:
+// Runs a request, and once more on a new tunnel if the old one died under it. An exit can also go
+// quiet without the client noticing, so two failures in a row count as dead. Repeating is safe:
 // everything Fogline sends is a read, or a signed transaction the network accepts only once.
 async function through(run) {
+  const attempt = async (current) => {
+    const answer = await Promise.race([
+      within(REQUEST_TIMEOUT_MS, run(current.mixnet), 'No answer through the mixnet in time.'),
+      current.gone,
+    ]);
+    failures = 0;
+    return answer;
+  };
   const used = connect();
   const current = await used;
   try {
-    return await run(current.mixnet);
+    return await attempt(current);
   } catch (error) {
-    if (!await isDead(current)) throw error;
-    if (tunnel === used) { // the first request to notice replaces it for all
-      tunnel = null;
-      discard(current);
+    if (tunnel === used) { // the first request to notice replaces the tunnel for all
+      failures += 1;
+      if (failures < 2 && !await isDead(current)) throw error;
+      if (tunnel === used) {
+        tunnel = null;
+        failures = 0;
+        discard(current);
+      }
     }
-    return run((await connect()).mixnet);
+    return attempt(await connect());
   }
 }
 
@@ -157,7 +181,7 @@ export async function record(flow, url, run, route = 'mixnet') {
 
 export function send(flow, url, init = {}) {
   return slot(() => through((mixnet) => record(flow, url,
-    () => mixnet.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }))));
+    () => mixnet.fetch(url, init))));
 }
 
 // For ethers: set as the `getUrlFunc` of a FetchRequest.

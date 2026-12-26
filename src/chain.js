@@ -39,7 +39,7 @@ function provider(network, index) {
   if (!providers.has(url)) {
     const request = new FetchRequest(url);
     request.getUrlFunc = getUrl;
-    request.timeout = 30_000;
+    request.timeout = 60_000; // tunnel.js has its own, shorter limit and may retry
     providers.set(url, new JsonRpcProvider(request, network.id, { staticNetwork: true }));
   }
   return providers.get(url);
