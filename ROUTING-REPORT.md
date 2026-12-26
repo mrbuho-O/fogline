@@ -1,7 +1,7 @@
 # Routing Report: Fogline
 
-Run on 2026-12-26T12:22:18.532Z in Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0.
-The mixnet was ready after 59395 ms, on attempt 3.
+Run on 2026-12-26T13:04:17.594Z in Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0.
+The mixnet was ready after 14559 ms, on attempt 1.
 
 ## 1. Outbound flows
 
@@ -25,11 +25,11 @@ Counts come from the log of requests the page really sent. The mixnet client mak
 
 | Path | Address seen by https://api.ipify.org |
 |---|---|
-| Mixnet | 83.212.79.67 |
+| Mixnet | 91.201.67.36 |
 | Direct | a different address, left out of this report |
 
 - Addresses differ: **pass**
-- Mixnet address belongs to a listed Nym exit: **pass** (node in GR, one of 623 exits)
+- Mixnet address belongs to a listed Nym exit: **pass** (node in IT, one of 624 exits)
 
 ## 3. Bypass check
 
@@ -56,9 +56,9 @@ Limits: the page itself can't open a `wss:` connection. The mixnet client, in it
 
 | Flow | Mixnet | Direct | Runs answered |
 |---|---|---|---|
-| BSC: latest block | 750 ms | 110 ms | 3 of 3 |
-| BSC: all balances and BNB price | 2257 ms | 96 ms | 3 of 3 |
-| BSC Testnet: gas price | 798 ms | 237 ms | 3 of 3 |
-| BSC Testnet: account nonce | 580 ms | 237 ms | 3 of 3 |
+| BSC: latest block | 472 ms | 101 ms | 3 of 3 |
+| BSC: all balances and BNB price | 535 ms | 93 ms | 3 of 3 |
+| BSC Testnet: gas price | 578 ms | 236 ms | 3 of 3 |
+| BSC Testnet: account nonce | 750 ms | 229 ms | 3 of 3 |
 
 - Result: **pass**
